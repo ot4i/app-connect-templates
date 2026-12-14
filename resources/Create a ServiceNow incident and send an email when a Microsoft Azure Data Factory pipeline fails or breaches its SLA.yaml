@@ -1,0 +1,407 @@
+$integration: http://ibm.com/appconnect/integration/v2/integrationFile
+integration:
+  type: trigger-action
+  trigger-interfaces:
+    trigger-interface-1:
+      type: event-trigger
+      connector-type: azuredatafactory
+      triggers:
+        Pipelines_WebhookCreated:
+          assembly:
+            $ref: '#/integration/assemblies/assembly-1'
+          input-context:
+            data: Pipelines
+          options:
+            webhookURLSuffix: >-
+              eJT_wwI579vQS64dP71neBsDRNNz79u9qof3drkjy31WEQWa2a_EAqGfjCz3VEqTNJ8EgopyWegQ-2Zea7k4vUqR3YprZx80nKnwXQ4OT-1J5pIjBXAh7laGYtQRvuR_
+            connectorServiceOptions:
+              httpMethod: post
+              path: resources/Pipelines/operations/Pipelines_WebhookCreated/subscribe
+              action: created
+  action-interfaces:
+    action-interface-3:
+      type: api-action
+      business-object: incident
+      connector-type: servicenow
+      actions:
+        CREATE: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: post
+          path: resources/incident
+          action: create
+    action-interface-4:
+      type: api-action
+      business-object: incident
+      connector-type: servicenow
+      actions:
+        CREATE: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: post
+          path: resources/incident
+          action: create
+    action-interface-2:
+      type: api-action
+      business-object: Messages
+      connector-type: msexchange
+      actions:
+        SENDEMAIL: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: post
+          path: resources/Messages/operations/SENDEMAIL
+          action: custom
+    action-interface-5:
+      type: api-action
+      business-object: Messages
+      connector-type: msexchange
+      actions:
+        SENDEMAIL: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: post
+          path: resources/Messages/operations/SENDEMAIL
+          action: custom
+    action-interface-6:
+      type: api-action
+      business-object: message
+      connector-type: slack
+      actions:
+        CREATE: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: post
+          path: resources/{OBJECT_NAME}/{OBJECT_ID}/message
+          action: create
+    action-interface-7:
+      type: api-action
+      business-object: Activity runs
+      connector-type: azuredatafactory
+      actions:
+        ActivityRuns_QueryByPipelineRun: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: get
+          path: resources/Activity%20runs/operations/ActivityRuns_QueryByPipelineRun
+          action: retrievewithwhere
+    action-interface-1:
+      type: api-action
+      business-object: Pipeline runs
+      connector-type: azuredatafactory
+      actions:
+        PipelineRuns_Get: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: get
+          path: resources/Pipeline%20runs/operations/PipelineRuns_Get
+          action: retrieve
+  assemblies:
+    assembly-1:
+      assembly:
+        execute:
+          - create-action:
+              name: Slack Send message
+              target:
+                $ref: '#/integration/action-interfaces/action-interface-6'
+              map:
+                mappings:
+                  - OBJECT_ID:
+                      template: C0C0863JV54
+                  - OBJECT_NAME:
+                      template: channel
+                  - text:
+                      template: >-
+                        Pipeline *{{$Trigger.body.pipelineName}}* completed a run with ID:
+                        *{{$Trigger.body.pipelineRunId}}*
+                $map: http://ibm.com/appconnect/map/v1
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+          - custom-action:
+              name: Microsoft Azure Data Factory Query activity runs
+              target:
+                $ref: '#/integration/action-interfaces/action-interface-7'
+              action: ActivityRuns_QueryByPipelineRun
+              map:
+                $map: http://ibm.com/appconnect/map/v1
+                mappings: []
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: SlackSendmessage
+                    $ref: '#/node-output/Slack Send message/response/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+              filter:
+                where:
+                  and:
+                    - lastUpdatedAfter: '2020-09-08T08:01:04.066Z'
+                    - lastUpdatedBefore: '2030-09-08T08:01:04.066Z'
+                    - runId: '{{$Trigger.body.pipelineRunId}}'
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: SlackSendmessage
+                    $ref: '#/node-output/Slack Send message/response/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+              allow-truncation: true
+          - custom-action:
+              name: Microsoft Azure Data Factory Retrieve pipeline run status by ID
+              target:
+                $ref: '#/integration/action-interfaces/action-interface-1'
+              action: PipelineRuns_Get
+              map:
+                $map: http://ibm.com/appconnect/map/v1
+                mappings: []
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: SlackSendmessage
+                    $ref: '#/node-output/Slack Send message/response/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+              filter:
+                where:
+                  runId: '{{$Trigger.body.pipelineRunId}}'
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: SlackSendmessage
+                    $ref: '#/node-output/Slack Send message/response/payload'
+                  - variable: MicrosoftAzureDataFactoryQueryactivityruns
+                    $ref: '#/node-output/Microsoft Azure Data Factory Query activity runs/response/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+          - set-variable:
+              map:
+                $map: http://ibm.com/appconnect/map/v1
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: SlackSendmessage
+                    $ref: '#/node-output/Slack Send message/response/payload'
+                  - variable: MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID
+                    $ref: '#/node-output/Microsoft Azure Data Factory Retrieve pipeline run status by ID/response/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+                customSchemas:
+                  properties.`variable`:
+                    type: object
+                    properties:
+                      durationSeconds:
+                        type: string
+                      breachesSLA:
+                        type: boolean
+                      perActivityTimeAllocated:
+                        type: number
+                mappings:
+                  - variable:
+                      mappings:
+                        - breachesSLA:
+                            expression: $number($MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.durationInMs) > 5000
+                        - durationSeconds:
+                            template: $number({{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.durationInMs}}) / 1000
+                        - perActivityTimeAllocated:
+                            expression: '4000'
+              name: Set variable 2
+          - if:
+              branch:
+                - condition:
+                    '{{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.status}}': Failed
+                  execute:
+                    - create-action:
+                        name: ServiceNow Create incident
+                        target:
+                          $ref: '#/integration/action-interfaces/action-interface-3'
+                        map:
+                          mappings:
+                            - category:
+                                template: software
+                            - description:
+                                template: >-
+                                  {{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.message}} Failed activities:
+                                  {{$MicrosoftAzureDataFactoryQueryactivityruns[durationInMs>5000].activityName}}
+                            - short_description:
+                                template: >-
+                                  Pipeline with pipeline id:
+                                  {{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.runId}} failed
+                          $map: http://ibm.com/appconnect/map/v1
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: SlackSendmessage
+                              $ref: '#/node-output/Slack Send message/response/payload'
+                            - variable: MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID
+                              $ref: >-
+                                #/node-output/Microsoft Azure Data Factory Retrieve pipeline run status by
+                                ID/response/payload
+                            - variable: Setvariable2
+                              $ref: '#/node-output/Set variable 2/response/payload'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                    - custom-action:
+                        name: Microsoft Exchange Send email
+                        target:
+                          $ref: '#/integration/action-interfaces/action-interface-2'
+                        action: SENDEMAIL
+                        map:
+                          mappings:
+                            - attachments:
+                                foreach:
+                                  mappings:
+                                    - contentType:
+                                        template: Binary
+                                  input: '[]'
+                                  iterator: attachmentsItem
+                            - body:
+                                mappings:
+                                  - content:
+                                      template: >-
+                                        Pipeline
+                                        {{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.pipelineName}} with
+                                        Run Id {{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.runId}} failed
+                                        and a servicenow incident with SysId {{$ServiceNowCreateincident.sys_id}} has
+                                        been created. <a
+                                        href="https://dev308049.service-now.com/incident.do?sys_id={{$ServiceNowCreateincident.sys_id}}">Direct
+                                        Link</a>
+                                  - contentType:
+                                      template: html
+                            - importance:
+                                template: normal
+                            - inferenceClassification:
+                                template: focused
+                            - subject:
+                                template: >-
+                                  Failure on {{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.pipelineName}}
+                                  Pipeline
+                            - toRecipientsRequested:
+                                template: sanyam3145@gmail.com
+                          $map: http://ibm.com/appconnect/map/v1
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: SlackSendmessage
+                              $ref: '#/node-output/Slack Send message/response/payload'
+                            - variable: MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID
+                              $ref: >-
+                                #/node-output/Microsoft Azure Data Factory Retrieve pipeline run status by
+                                ID/response/payload
+                            - variable: Setvariable2
+                              $ref: '#/node-output/Set variable 2/response/payload'
+                            - variable: ServiceNowCreateincident
+                              $ref: '#/block/If/node-output/ServiceNow Create incident/response/payload'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                        filter: {}
+                - condition:
+                    '{{$Setvariable2.variable.breachesSLA}}': 'true'
+                  execute:
+                    - create-action:
+                        name: ServiceNow Create incident 2
+                        target:
+                          $ref: '#/integration/action-interfaces/action-interface-4'
+                        map:
+                          mappings:
+                            - category:
+                                template: software
+                            - description:
+                                template: >-
+                                  Activities that exceeded {{$Setvariable2.variable.perActivityTimeAllocated}}:
+                                  {{$MicrosoftAzureDataFactoryQueryactivityruns[durationInMs >
+                                  $Setvariable2.variable.perActivityTimeAllocated].activityName}}
+                            - short_description:
+                                template: >-
+                                  SLA breach occured for Pipeline:
+                                  {{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.pipelineName}} with Run Id:
+                                  {{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.runId}}
+                          $map: http://ibm.com/appconnect/map/v1
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: SlackSendmessage
+                              $ref: '#/node-output/Slack Send message/response/payload'
+                            - variable: MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID
+                              $ref: >-
+                                #/node-output/Microsoft Azure Data Factory Retrieve pipeline run status by
+                                ID/response/payload
+                            - variable: Setvariable2
+                              $ref: '#/node-output/Set variable 2/response/payload'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                    - custom-action:
+                        name: Microsoft Exchange Send email 2
+                        target:
+                          $ref: '#/integration/action-interfaces/action-interface-5'
+                        action: SENDEMAIL
+                        map:
+                          mappings:
+                            - attachments:
+                                foreach:
+                                  mappings:
+                                    - contentType:
+                                        template: Binary
+                                  input: '[]'
+                                  iterator: attachmentsItem
+                            - body:
+                                mappings:
+                                  - content:
+                                      template: >-
+                                        SLA breach detected in pipeline
+                                        <b>{{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.pipelineName}}</b>
+                                        with Run Id
+                                        <b>{{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.runId}}</b> and a
+                                        servicenow incident with sysId <b>{{$ServiceNowCreateincident2.sys_id}}</b> has
+                                        been created. <a
+                                        href="https://dev308049.service-now.com/incident.do?sys_id={{$ServiceNowCreateincident2.sys_id}}">Direct
+                                        Link</a>
+                                  - contentType:
+                                      template: html
+                            - importance:
+                                template: normal
+                            - inferenceClassification:
+                                template: focused
+                            - subject:
+                                template: >-
+                                  SLA breach occured in pipeline :
+                                  {{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.pipelineName}}
+                            - toRecipientsRequested:
+                                template: sanyam3145@gmail.com
+                          $map: http://ibm.com/appconnect/map/v1
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: SlackSendmessage
+                              $ref: '#/node-output/Slack Send message/response/payload'
+                            - variable: MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID
+                              $ref: >-
+                                #/node-output/Microsoft Azure Data Factory Retrieve pipeline run status by
+                                ID/response/payload
+                            - variable: Setvariable2
+                              $ref: '#/node-output/Set variable 2/response/payload'
+                            - variable: ServiceNowCreateincident2
+                              $ref: '#/block/If/node-output/ServiceNow Create incident 2/response/payload'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                        filter: {}
+              else:
+                execute: []
+              name: If
+              input:
+                - variable: Trigger
+                  $ref: '#/trigger/payload'
+                - variable: SlackSendmessage
+                  $ref: '#/node-output/Slack Send message/response/payload'
+                - variable: MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID
+                  $ref: '#/node-output/Microsoft Azure Data Factory Retrieve pipeline run status by ID/response/payload'
+                - variable: Setvariable2
+                  $ref: '#/node-output/Set variable 2/response/payload'
+                - variable: flowDetails
+                  $ref: '#/flowDetails'
+        tags:
+          - incomplete
+  name: Create a ServiceNow incident and send an email when a Microsoft Azure Data Factory pipeline fails or breaches its SLA
+models: {}

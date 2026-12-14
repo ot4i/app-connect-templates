@@ -1,0 +1,237 @@
+$integration: http://ibm.com/appconnect/integration/v2/integrationFile
+integration:
+  type: trigger-action
+  trigger-interfaces:
+    trigger-interface-1:
+      type: event-trigger
+      connector-type: zohocrm
+      triggers:
+        CREATEDORUPDATED_POLLER:
+          assembly:
+            $ref: '#/integration/assemblies/assembly-1'
+          input-context:
+            data: getDeals_model
+          options:
+            subscription:
+              pollingInterval: 1
+            connectorServiceOptions:
+              httpMethod: post
+              path: resources/getDeals_model/operations/CREATEDORUPDATED_POLLER/subscribe
+              action: createdorupdated_poller
+  action-interfaces:
+    action-interface-2:
+      type: api-action
+      business-object: Pipeline runs
+      connector-type: azuredatafactory
+      actions:
+        Pipelines_CreateRun: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: post
+          path: resources/Pipeline%20runs/operations/Pipelines_CreateRun
+          action: custom
+    action-interface-1:
+      type: api-action
+      business-object: Pipeline runs
+      connector-type: azuredatafactory
+      actions:
+        PipelineRuns_Get: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: get
+          path: resources/Pipeline%20runs/operations/PipelineRuns_Get
+          action: retrieve
+    action-interface-3:
+      type: api-action
+      business-object: message
+      connector-type: slack
+      actions:
+        CREATE: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: post
+          path: resources/{OBJECT_NAME}/{OBJECT_ID}/message
+          action: create
+  assemblies:
+    assembly-1:
+      assembly:
+        execute:
+          - set-variable:
+              name: Set deal context
+              map:
+                $map: http://ibm.com/appconnect/map/v1
+                customSchemas:
+                  properties.`variable`:
+                    type: object
+                    properties:
+                      dealId:
+                        type: string
+                      dealName:
+                        type: string
+                      stage:
+                        type: string
+                      closingDate:
+                        type: string
+                      accountName:
+                        type: string
+                      ownerId:
+                        type: string
+                      amount:
+                        type: string
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+                mappings:
+                  - variable:
+                      mappings:
+                        - accountName:
+                            template: '{{$Trigger.Account_Name.name}}'
+                        - amount:
+                            template: '{{$string($Trigger.Amount)}}'
+                        - closingDate:
+                            expression: $Trigger.Closing_Date
+                        - dealId:
+                            expression: $Trigger.id
+                        - dealName:
+                            expression: $Trigger.Deal_Name
+                        - ownerId:
+                            expression: $Trigger.Owner.id
+                        - stage:
+                            expression: $Trigger.Stage
+          - if:
+              branch:
+                - condition:
+                    '{{$Setdealcontext.variable.stage}}': Closed Won
+                  execute:
+                    - custom-action:
+                        name: Microsoft Azure Data Factory Run pipeline
+                        target:
+                          $ref: '#/integration/action-interfaces/action-interface-2'
+                        action: Pipelines_CreateRun
+                        map:
+                          customSchemas:
+                            properties.`parameters`:
+                              type: object
+                              properties:
+                                dealId:
+                                  type: string
+                                dealName:
+                                  type: string
+                                stage:
+                                  type: string
+                                closingDate:
+                                  type: string
+                                accountName:
+                                  type: string
+                                ownerId:
+                                  type: string
+                                amount:
+                                  type: string
+                          mappings:
+                            - parameters:
+                                mappings:
+                                  - accountName:
+                                      template: '{{$Setdealcontext.variable.accountName}}'
+                                  - amount:
+                                      template: '{{$Setdealcontext.variable.amount}}'
+                                  - closingDate:
+                                      template: '{{$Setdealcontext.variable.closingDate}}'
+                                  - dealId:
+                                      template: '{{$Setdealcontext.variable.dealId}}'
+                                  - dealName:
+                                      template: '{{$Setdealcontext.variable.dealName}}'
+                                  - ownerId:
+                                      template: '{{$Setdealcontext.variable.ownerId}}'
+                                  - stage:
+                                      template: '{{$Setdealcontext.variable.stage}}'
+                          $map: http://ibm.com/appconnect/map/v1
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: Setdealcontext
+                              $ref: '#/node-output/Set deal context/response/payload'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                        filter:
+                          where:
+                            pipelineName: zoho-deal-g
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: Setdealcontext
+                              $ref: '#/node-output/Set deal context/response/payload'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                    - custom-action:
+                        name: Microsoft Azure Data Factory Retrieve pipeline run status by ID
+                        target:
+                          $ref: '#/integration/action-interfaces/action-interface-1'
+                        action: PipelineRuns_Get
+                        map:
+                          $map: http://ibm.com/appconnect/map/v1
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: Setdealcontext
+                              $ref: '#/node-output/Set deal context/response/payload'
+                            - variable: MicrosoftAzureDataFactoryRunpipeline
+                              $ref: '#/block/If/node-output/Microsoft Azure Data Factory Run pipeline/response/payload'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                          mappings: []
+                        filter:
+                          where:
+                            runId: '{{$MicrosoftAzureDataFactoryRunpipeline.runId}}'
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: Setdealcontext
+                              $ref: '#/node-output/Set deal context/response/payload'
+                            - variable: MicrosoftAzureDataFactoryRunpipeline
+                              $ref: '#/block/If/node-output/Microsoft Azure Data Factory Run pipeline/response/payload'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                    - create-action:
+                        name: Slack Send message
+                        target:
+                          $ref: '#/integration/action-interfaces/action-interface-3'
+                        map:
+                          mappings:
+                            - OBJECT_ID:
+                                template: C0C05MGUJ3F
+                            - OBJECT_NAME:
+                                template: channel
+                            - text:
+                                template: >-
+                                  Data Factory Pipeline
+                                  *{{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.pipelineName}}* has been
+                                  triggered for a zoho deal *{{$Trigger.Deal_Name}}*. ```Current Status:
+                                  *{{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.status}}*```
+                          $map: http://ibm.com/appconnect/map/v1
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: Setdealcontext
+                              $ref: '#/node-output/Set deal context/response/payload'
+                            - variable: MicrosoftAzureDataFactoryRunpipeline
+                              $ref: '#/block/If/node-output/Microsoft Azure Data Factory Run pipeline/response/payload'
+                            - variable: MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID
+                              $ref: >-
+                                #/block/If/node-output/Microsoft Azure Data Factory Retrieve pipeline run status by
+                                ID/response/payload
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+              else:
+                execute: []
+              name: If
+              input:
+                - variable: Trigger
+                  $ref: '#/trigger/payload'
+                - variable: Setdealcontext
+                  $ref: '#/node-output/Set deal context/response/payload'
+                - variable: flowDetails
+                  $ref: '#/flowDetails'
+  name: Run a Microsoft Azure Data Factory pipeline and send a Slack message when a Zoho CRM deal is closed and won
+models: {}

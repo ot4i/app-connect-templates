@@ -1,0 +1,240 @@
+$integration: http://ibm.com/appconnect/integration/v2/integrationFile
+integration:
+  type: trigger-action
+  trigger-interfaces:
+    trigger-interface-1:
+      type: event-trigger
+      connector-type: azuredatafactory
+      triggers:
+        Pipelines_WebhookCreated:
+          assembly:
+            $ref: '#/integration/assemblies/assembly-1'
+          input-context:
+            data: Pipelines
+          options:
+            webhookURLSuffix: >-
+              eJT_wwI579vQS64dP71neBsDRNNz79u9qof3drkjy31WEQWa2a_EAqGfjCz3VEqTNJ8EgopyWegQ-2Zea7k4vUqR3YprZx80nKnwXQ4OT-1J5pIjBXAh7laGYtQRvuR_
+            connectorServiceOptions:
+              httpMethod: post
+              path: resources/Pipelines/operations/Pipelines_WebhookCreated/subscribe
+              action: created
+  action-interfaces:
+    action-interface-4:
+      type: api-action
+      business-object: IssueV2
+      connector-type: jira
+      actions:
+        CREATE: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: post
+          path: resources/Project/{key}/IssueType/{id}/IssueV2
+          action: create
+    action-interface-1:
+      type: api-action
+      business-object: Messages
+      connector-type: msexchange
+      actions:
+        SENDEMAIL: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: post
+          path: resources/Messages/operations/SENDEMAIL
+          action: custom
+    action-interface-2:
+      type: api-action
+      business-object: Activity runs
+      connector-type: azuredatafactory
+      actions:
+        ActivityRuns_QueryByPipelineRun: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: get
+          path: resources/Activity%20runs/operations/ActivityRuns_QueryByPipelineRun
+          action: retrievewithwhere
+    action-interface-3:
+      type: api-action
+      business-object: IssueV2
+      connector-type: jira
+      actions:
+        RETRIEVEALL: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: get
+          path: resources/IssueV2
+          action: retrievewithwhere
+  assemblies:
+    assembly-1:
+      assembly:
+        execute:
+          - custom-action:
+              name: Microsoft Azure Data Factory Query activity runs
+              target:
+                $ref: '#/integration/action-interfaces/action-interface-2'
+              action: ActivityRuns_QueryByPipelineRun
+              map:
+                $map: http://ibm.com/appconnect/map/v1
+                mappings: []
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+              filter:
+                where:
+                  and:
+                    - lastUpdatedAfter: '2020-01-01T00:00:00Z'
+                    - lastUpdatedBefore: '2030-01-01T00:00:00Z'
+                    - runId: '{{$Trigger.body.pipelineRunId}}'
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+              allow-truncation: true
+          - for-each:
+              map:
+                $map: http://ibm.com/appconnect/map/v1
+                mappings: []
+              source:
+                expression: '$MicrosoftAzureDataFactoryQueryactivityruns '
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: MicrosoftAzureDataFactoryQueryactivityruns
+                    $ref: '#/node-output/Microsoft Azure Data Factory Query activity runs/response/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+              mode: sequential
+              continue-on-error: true
+              name: For each
+              assembly:
+                $ref: '#/integration/assemblies/assembly-2'
+              display-name: Microsoft Azure Data Factory Activity Run
+    assembly-2:
+      assembly:
+        execute:
+          - if:
+              branch:
+                - condition:
+                    '{{$Foreachitem.status}}': Failed
+                  execute:
+                    - create-action:
+                        name: Jira Create issue
+                        target:
+                          $ref: '#/integration/action-interfaces/action-interface-4'
+                        map:
+                          mappings:
+                            - description:
+                                template: 'Error: {{$Trigger.body.errorMessage}}'
+                            - id:
+                                template: '10833'
+                            - key:
+                                template: ADF
+                            - priority:
+                                mappings:
+                                  - name:
+                                      template: High
+                            - reporter:
+                                mappings:
+                                  - id:
+                                      template: 5b34b658dab53b667c4df2ca
+                            - summary:
+                                template: 'Pipeline {{$Trigger.body.pipelineName}} : {{$Foreachitem.activityName}} failed'
+                          $map: http://ibm.com/appconnect/map/v1
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: MicrosoftAzureDataFactoryQueryactivityruns
+                              $ref: '#/node-output/Microsoft Azure Data Factory Query activity runs/response/payload'
+                            - variable: Foreachitem
+                              $ref: '#/block/For each/current-item'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                    - retrieve-action:
+                        name: Jira Retrieve issue
+                        target:
+                          $ref: '#/integration/action-interfaces/action-interface-3'
+                        allow-empty-output: false
+                        filter:
+                          limit: 10
+                          where:
+                            issueId: '{{$JiraCreateissue.issueId}}'
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: MicrosoftAzureDataFactoryQueryactivityruns
+                              $ref: '#/node-output/Microsoft Azure Data Factory Query activity runs/response/payload'
+                            - variable: JiraCreateissue
+                              $ref: '#/block/If 2/node-output/Jira Create issue/response/payload'
+                            - variable: Foreachitem
+                              $ref: '#/block/For each/current-item'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                        allow-truncation: true
+                        pagination-type: SKIP_LIMIT
+                    - custom-action:
+                        name: Microsoft Exchange Send email
+                        target:
+                          $ref: '#/integration/action-interfaces/action-interface-1'
+                        action: SENDEMAIL
+                        map:
+                          mappings:
+                            - attachments:
+                                foreach:
+                                  mappings:
+                                    - contentType:
+                                        template: Binary
+                                  input: '[]'
+                                  iterator: attachmentsItem
+                            - body:
+                                mappings:
+                                  - content:
+                                      template: >-
+                                        Jira issue created for Pipeline <b>{{$Trigger.body.pipelineName }}</b> :
+                                        <b>{{$Foreachitem.activityName}}</b> failure. <a
+                                        href=https://ibmappcon.atlassian.net/browse/{{$JiraRetrieveissue[0].key}}>Direct
+                                        Link</a>
+                                  - contentType:
+                                      template: html
+                            - importance:
+                                template: normal
+                            - inferenceClassification:
+                                template: focused
+                            - subject:
+                                template: >-
+                                  Jira issue created for Pipeline {{$Trigger.body.pipelineName }} :
+                                  {{$Foreachitem.activityName}} failure
+                            - toRecipientsRequested:
+                                template: sanyam.sharma@ibm.com
+                          $map: http://ibm.com/appconnect/map/v1
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: MicrosoftAzureDataFactoryQueryactivityruns
+                              $ref: '#/node-output/Microsoft Azure Data Factory Query activity runs/response/payload'
+                            - variable: JiraCreateissue
+                              $ref: '#/block/If 2/node-output/Jira Create issue/response/payload'
+                            - variable: JiraRetrieveissue
+                              $ref: '#/block/If 2/node-output/Jira Retrieve issue/response/payload'
+                            - variable: JiraRetrieveissueMetadata
+                              $ref: '#/block/If 2/node-output/Jira Retrieve issue/response'
+                            - variable: Foreachitem
+                              $ref: '#/block/For each/current-item'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                        filter: {}
+              else:
+                execute: []
+              name: If 2
+              input:
+                - variable: Trigger
+                  $ref: '#/trigger/payload'
+                - variable: MicrosoftAzureDataFactoryQueryactivityruns
+                  $ref: '#/node-output/Microsoft Azure Data Factory Query activity runs/response/payload'
+                - variable: Foreachitem
+                  $ref: '#/block/For each/current-item'
+                - variable: flowDetails
+                  $ref: '#/flowDetails'
+  name: Create a Jira issue and send an email when a Microsoft Azure Data Factory pipeline activity run fails
+models: {}
