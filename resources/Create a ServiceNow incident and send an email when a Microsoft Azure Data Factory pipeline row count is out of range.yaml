@@ -1,0 +1,332 @@
+$integration: http://ibm.com/appconnect/integration/v2/integrationFile
+integration:
+  type: trigger-action
+  trigger-interfaces:
+    trigger-interface-1:
+      type: event-trigger
+      connector-type: azuredatafactory
+      triggers:
+        Pipelines_WebhookCreated:
+          assembly:
+            $ref: '#/integration/assemblies/assembly-1'
+          input-context:
+            data: Pipelines
+          options:
+            webhookURLSuffix: >-
+              eJT_wwI579vQS64dP71neBsDRNNz79u9qof3drkjy31WEQWa2a_EAqGfjCz3VEqTNJ8EgopyWegQ-2Zea7k4vUqR3YprZx80nKnwXQ4OT-1J5pIjBXAh7laGYtQRvuR_
+            connectorServiceOptions:
+              httpMethod: post
+              path: resources/Pipelines/operations/Pipelines_WebhookCreated/subscribe
+              action: created
+  action-interfaces:
+    action-interface-1:
+      type: api-action
+      business-object: incident
+      connector-type: servicenow
+      actions:
+        CREATE: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: post
+          path: resources/incident
+          action: create
+    action-interface-4:
+      type: api-action
+      business-object: incident
+      connector-type: servicenow
+      actions:
+        CREATE: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: post
+          path: resources/incident
+          action: create
+    action-interface-3:
+      type: api-action
+      business-object: Activity runs
+      connector-type: azuredatafactory
+      actions:
+        ActivityRuns_QueryByPipelineRun: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: get
+          path: resources/Activity%20runs/operations/ActivityRuns_QueryByPipelineRun
+          action: retrievewithwhere
+    action-interface-5:
+      type: api-action
+      business-object: Messages
+      connector-type: msexchange
+      actions:
+        SENDEMAIL: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: post
+          path: resources/Messages/operations/SENDEMAIL
+          action: custom
+    action-interface-2:
+      type: api-action
+      business-object: Messages
+      connector-type: msexchange
+      actions:
+        SENDEMAIL: {}
+      options:
+        connectorServiceOptions:
+          httpMethod: post
+          path: resources/Messages/operations/SENDEMAIL
+          action: custom
+  assemblies:
+    assembly-1:
+      assembly:
+        execute:
+          - logging:
+              map:
+                $map: http://ibm.com/appconnect/map/v1
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+                mappings:
+                  - logLevel:
+                      template: Info
+                  - logMessage:
+                      template: 'test: {{$Trigger}}'
+              name: Log
+          - logging:
+              map:
+                $map: http://ibm.com/appconnect/map/v1
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+                mappings:
+                  - logLevel:
+                      template: Info
+                  - logMessage:
+                      template: '{{$Trigger.body.pipelineRunId}}'
+              name: Log 2
+          - custom-action:
+              name: Microsoft Azure Data Factory Query activity runs
+              target:
+                $ref: '#/integration/action-interfaces/action-interface-3'
+              action: ActivityRuns_QueryByPipelineRun
+              map:
+                $map: http://ibm.com/appconnect/map/v1
+                mappings: []
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+              filter:
+                where:
+                  and:
+                    - lastUpdatedAfter: '2020-09-08T08:01:04.066Z'
+                    - lastUpdatedBefore: '2030-09-08T08:01:04.066Z'
+                    - runId: '{{$Trigger.pipelineRunId}}'
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+                limit: 1000
+              allow-truncation: true
+              pagination-type: TOKEN
+          - set-variable:
+              map:
+                $map: http://ibm.com/appconnect/map/v1
+                input:
+                  - variable: Trigger
+                    $ref: '#/trigger/payload'
+                  - variable: MicrosoftAzureDataFactoryQueryactivityruns
+                    $ref: '#/node-output/Microsoft Azure Data Factory Query activity runs/response/payload'
+                  - variable: flowDetails
+                    $ref: '#/flowDetails'
+                customSchemas:
+                  properties.`variable`:
+                    type: object
+                    properties:
+                      rowCount:
+                        type: number
+                      volumeTooLow:
+                        type: boolean
+                      volumeTooHigh:
+                        type: boolean
+                      alertEmailTo:
+                        type: string
+                mappings:
+                  - variable:
+                      mappings:
+                        - alertEmailTo:
+                            template: sanyam.sharma@ibm.com
+                        - rowCount:
+                            expression: >-
+                              $number($MicrosoftAzureDataFactoryQueryactivityruns[activityName='CheckRowVolume'].output.result.data_array[0][0])
+                        - volumeTooHigh:
+                            expression: >-
+                              $number($MicrosoftAzureDataFactoryQueryactivityruns[activityName='CheckRowVolume'].output.result.data_array[0][0])
+                              > 1000
+                        - volumeTooLow:
+                            expression: >-
+                              $number($MicrosoftAzureDataFactoryQueryactivityruns[activityName='CheckRowVolume'].output.result.data_array[0][0])
+                              < 10
+              name: Set variable 2
+          - if:
+              branch:
+                - condition:
+                    '{{$Setvariable2.variable.volumeTooLow}}': 'true'
+                  execute:
+                    - create-action:
+                        name: ServiceNow Create incident
+                        target:
+                          $ref: '#/integration/action-interfaces/action-interface-1'
+                        map:
+                          mappings:
+                            - category:
+                                template: software
+                            - short_description:
+                                template: Volume is less than minimum value. It expects a minimum of 10 rows
+                          $map: http://ibm.com/appconnect/map/v1
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: MicrosoftAzureDataFactoryQueryactivityruns
+                              $ref: '#/node-output/Microsoft Azure Data Factory Query activity runs/response/payload'
+                            - variable: Setvariable2
+                              $ref: '#/node-output/Set variable 2/response/payload'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                    - custom-action:
+                        name: Microsoft Exchange Send email
+                        target:
+                          $ref: '#/integration/action-interfaces/action-interface-5'
+                        action: SENDEMAIL
+                        map:
+                          mappings:
+                            - attachments:
+                                foreach:
+                                  mappings:
+                                    - contentType:
+                                        template: Binary
+                                  input: '[]'
+                                  iterator: attachmentsItem
+                            - body:
+                                mappings:
+                                  - content:
+                                      template: >-
+                                        Data Quality Check Pipeline
+                                        <b>{{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.pipelineName}}</b>
+                                        with Run Id
+                                        <b>{{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.runId}}</b> has
+                                        found volume is below the minimum value of 10 and a servicenow incident with
+                                        sysId <b>{{$ServiceNowCreateincident2.sys_id}}</b> has been created. <a
+                                        href="https://dev308049.service-now.com/incident.do?sys_id={{$ServiceNowCreateincident2.sys_id}}">Direct
+                                        Link</a>
+                                  - contentType:
+                                      template: html
+                            - importance:
+                                template: normal
+                            - inferenceClassification:
+                                template: focused
+                            - subject:
+                                template: 'Data Quality Check Failure: Volume too low'
+                            - toRecipientsRequested:
+                                template: '{{$Setvariable2.variable.alertEmailTo}}'
+                          $map: http://ibm.com/appconnect/map/v1
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: MicrosoftAzureDataFactoryQueryactivityruns
+                              $ref: '#/node-output/Microsoft Azure Data Factory Query activity runs/response/payload'
+                            - variable: Setvariable2
+                              $ref: '#/node-output/Set variable 2/response/payload'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                        filter: {}
+                - condition:
+                    '{{$Setvariable2.variable.volumeTooHigh}}': 'true'
+                  execute:
+                    - create-action:
+                        name: ServiceNow Create incident 2
+                        target:
+                          $ref: '#/integration/action-interfaces/action-interface-4'
+                        map:
+                          mappings:
+                            - category:
+                                template: software
+                            - short_description:
+                                template: Volume is more than maximum value. It expects a maximum of 1000 rows only
+                          $map: http://ibm.com/appconnect/map/v1
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: MicrosoftAzureDataFactoryQueryactivityruns
+                              $ref: '#/node-output/Microsoft Azure Data Factory Query activity runs/response/payload'
+                            - variable: Setvariable2
+                              $ref: '#/node-output/Set variable 2/response/payload'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                    - custom-action:
+                        name: Microsoft Exchange Send email 2
+                        target:
+                          $ref: '#/integration/action-interfaces/action-interface-2'
+                        action: SENDEMAIL
+                        map:
+                          mappings:
+                            - attachments:
+                                foreach:
+                                  mappings:
+                                    - contentType:
+                                        template: Binary
+                                  input: '[]'
+                                  iterator: attachmentsItem
+                            - body:
+                                mappings:
+                                  - content:
+                                      template: >-
+                                        Data Quality Check Pipeline
+                                        <b>{{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.pipelineName}}</b>
+                                        with Run Id
+                                        <b>{{$MicrosoftAzureDataFactoryRetrievepipelinerunstatusbyID.runId}}</b> has
+                                        found volume has exceeded the maximum value of 1000 and a servicenow incident
+                                        with sysId <b>{{$ServiceNowCreateincident2.sys_id}}</b> has been created. <a
+                                        href="https://dev308049.service-now.com/incident.do?sys_id={{$ServiceNowCreateincident2.sys_id}}">Direct
+                                        Link</a>
+                                  - contentType:
+                                      template: html
+                            - importance:
+                                template: normal
+                            - inferenceClassification:
+                                template: focused
+                            - subject:
+                                template: 'Data Quality Check Failure: Volume too high'
+                            - toRecipientsRequested:
+                                template: '{{$Setvariable2.variable.alertEmailTo}}'
+                          $map: http://ibm.com/appconnect/map/v1
+                          input:
+                            - variable: Trigger
+                              $ref: '#/trigger/payload'
+                            - variable: MicrosoftAzureDataFactoryQueryactivityruns
+                              $ref: '#/node-output/Microsoft Azure Data Factory Query activity runs/response/payload'
+                            - variable: Setvariable2
+                              $ref: '#/node-output/Set variable 2/response/payload'
+                            - variable: flowDetails
+                              $ref: '#/flowDetails'
+                        filter: {}
+              else:
+                execute: []
+              name: If
+              input:
+                - variable: Trigger
+                  $ref: '#/trigger/payload'
+                - variable: MicrosoftAzureDataFactoryQueryactivityruns
+                  $ref: '#/node-output/Microsoft Azure Data Factory Query activity runs/response/payload'
+                - variable: Setvariable2
+                  $ref: '#/node-output/Set variable 2/response/payload'
+                - variable: flowDetails
+                  $ref: '#/flowDetails'
+        tags:
+          - incomplete
+  name: Create a ServiceNow incident and send an email when a Microsoft Azure Data Factory pipeline row count is out of range
+models: {}

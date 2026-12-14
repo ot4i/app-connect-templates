@@ -4309,6 +4309,42 @@
  "targetApps": ["datadog", "amazons3", "msteams"],
  "tags": ["streaming-connector-scheduler", "datadog", "amazons3", "msteams", "audit", "set variable"],
  "offerings": ["app connect professional"]
+},
+{
+ "name": "Create a Jira issue and send an email when a Microsoft Azure Data Factory pipeline activity run fails",
+ "description": "Starts when a Microsoft Azure Data Factory pipeline sends a notification to the flow. Retrieves the activity runs for the pipeline run and, for each activity that failed, creates a Jira issue that includes the error message, retrieves the issue, and sends a Microsoft Exchange email with a link to the issue.",
+ "summary": "Microsoft Azure Data Factory to 2 applications",
+ "sourceApp": "azuredatafactory",
+ "targetApps": ["jira", "msexchange"],
+ "tags": ["azuredatafactory", "jira", "msexchange", "pipeline", "failure", "issue", "foreach"],
+ "offerings": ["app connect professional"]
+},
+{
+ "name": "Create a ServiceNow incident and send an email when a Microsoft Azure Data Factory pipeline row count is out of range",
+ "description": "Starts when a Microsoft Azure Data Factory pipeline sends a notification to the flow. Reads the row count that the CheckRowVolume activity returned and, if the count is below 10 or above 1000, creates a ServiceNow incident and sends a Microsoft Exchange email to alert the data team.",
+ "summary": "Microsoft Azure Data Factory to 2 applications",
+ "sourceApp": "azuredatafactory",
+ "targetApps": ["servicenow", "msexchange"],
+ "tags": ["azuredatafactory", "servicenow", "msexchange", "data quality", "incident", "set variable"],
+ "offerings": ["app connect professional"]
+},
+{
+ "name": "Create a ServiceNow incident and send an email when a Microsoft Azure Data Factory pipeline fails or breaches its SLA",
+ "description": "Starts when a Microsoft Azure Data Factory pipeline sends a notification to the flow. Posts a message to Slack, retrieves the pipeline run status and activity runs, and checks the run duration against the SLA. If the run failed, or took longer than the SLA allows, creates a ServiceNow incident and sends a Microsoft Exchange email.",
+ "summary": "Microsoft Azure Data Factory to 3 applications",
+ "sourceApp": "azuredatafactory",
+ "targetApps": ["slack", "servicenow", "msexchange"],
+ "tags": ["azuredatafactory", "slack", "servicenow", "msexchange", "sla", "incident", "set variable"],
+ "offerings": ["app connect professional"]
+},
+{
+ "name": "Run a Microsoft Azure Data Factory pipeline and send a Slack message when a Zoho CRM deal is closed and won",
+ "description": "Looks for new or updated deals in Zoho CRM. When a deal reaches the Closed Won stage, runs a Microsoft Azure Data Factory pipeline with the deal ID and name, retrieves the status of the pipeline run, and posts a Slack message with the current status.",
+ "summary": "Zoho CRM to 2 applications",
+ "sourceApp": "zohocrm",
+ "targetApps": ["azuredatafactory", "slack"],
+ "tags": ["zohocrm", "azuredatafactory", "slack", "deal", "pipeline", "set variable"],
+ "offerings": ["app connect professional"]
 }
 ]
 }
